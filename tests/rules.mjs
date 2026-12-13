@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { levels } from '../levels.js'
-import { flight, tick } from '../terrain.js'
-import { contact, HEIGHT, padAssessment } from '../physics.js'
+import { flight, tick, plumeLift, LAVA, BOMB_FREE } from '../terrain.js'
+import { contact, HEIGHT, padAssessment, feet } from '../physics.js'
 import { score, medal, livesEarned } from '../score.js'
 import { LeaderboardProvider, clean } from '../leaderboard.js'
 
@@ -108,4 +108,46 @@ assert.deepEqual(
   (await new LeaderboardProvider().getTop()).map((e) => e.score),
   [140, 130, 120, 110, 100, 90, 80, 70, 60, 50],
 )
-console.log('Contact, scoring, medals, bonus lives and leaderboard tests passed.')
+// Io: the approach to the pad is free of lava, bombs and lift. Hazards stay where they are drawn.
+const io = flight(levels.find((l) => l.lava))
+const ioPad = io.pads[0]
+assert.equal(io.obstacles.length, 3 * io.level.volcanoes.length)
+for (const o of io.obstacles) assert.equal(io.height(o.tx, o.tz), LAVA)
+let closest = Infinity
+for (let i = 0; i < 120 * 40; i++) {
+  tick(io, { thrust: 0, roll: 0, pitch: 0, yaw: 0 })
+  Object.assign(io.s, { x: io.level.spawn[0], y: 30, z: io.level.spawn[2], vx: 0, vy: 0, vz: 0 })
+  for (const o of io.obstacles)
+    if (o.live) closest = Math.min(closest, Math.hypot(o.x - ioPad.x, o.z - ioPad.z) - o.r)
+}
+assert.ok(closest >= BOMB_FREE, 'a lava bomb entered the pad zone')
+for (let x = -15; x <= 15; x += 0.5)
+  for (let z = -15; z <= 15; z += 0.5)
+    if (Math.hypot(x, z) < BOMB_FREE - 1) assert.ok(io.height(x, z) > LAVA, 'lava near the pad')
+for (const v of io.vents) {
+  for (const y of [1, 10, 20])
+    assert.ok(
+      plumeLift({ ...v, force: 1 }, { x: v.x, y, z: v.z }, io.level) < io.level.g,
+      'plume lift beats gravity',
+    )
+  for (const f of feet({ ...io.s, x: ioPad.x, z: ioPad.z, pitch: 0, roll: 0, yaw: 0 }))
+    assert.equal(plumeLift({ ...v, force: 1 }, { ...f, y: 2 }, io.level), 0)
+  assert.equal(
+    plumeLift({ ...v, force: 1 }, { x: io.level.spawn[0], y: 10, z: io.level.spawn[2] }, io.level),
+    0,
+  )
+}
+const lava = io.splash[0]
+Object.assign(io.s, {
+  x: lava.x,
+  z: lava.z,
+  y: LAVA + HEIGHT - 0.01,
+  vx: 0,
+  vy: -1,
+  vz: 0,
+  pitch: 0,
+  roll: 0,
+})
+io.obstacles = []
+assert.equal(contact(io.s, io).why, 'Touched the lava')
+console.log('Contact, scoring, medals, bonus lives, leaderboard and Io hazard tests passed.')

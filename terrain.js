@@ -1,4 +1,9 @@
 import { landingLimits, clamp, craft, integrate, contact, DT, distance, HEIGHT } from './physics.js'
+// Io: molten surface height, volcano cone shape, the bomb-free zone around the pad and gas plumes.
+export const LAVA = -0.6
+export const CONE = { R: 15, H: 16, crater: 3, depth: 2.4 }
+export const BOMB_FREE = 16
+export const PLUME = { R: 3.2, top: 24, fade: 6, lift: 0.8 }
 export function random(seed) {
   return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
 }
@@ -20,7 +25,8 @@ export function noise(x, z, seed = 0) {
 export function landscape(l) {
   const rng = random(l.seed),
     N = 200,
-    grid = new Float32Array((N + 1) ** 2)
+    grid = new Float32Array((N + 1) ** 2),
+    splash = l.lava ? landingPools(l) : []
   const pits = Array.from({ length: l.craters ?? 45 }, () => [
     rng() * 160 - 80,
     rng() * 160 - 80,
@@ -42,6 +48,7 @@ export function landscape(l) {
       if (l.canyon)
         h += clamp((Math.abs(x + 4 * Math.sin(z / 10)) - 12) / 6) * (19 + noise(x / 5, z / 5) * 11)
       if (l.rock) h -= Math.max(0, d - 19) * 1.8
+      if (l.lava) h = volcanic(l, splash, h, x, z, d)
       const clear = Math.min(...l.pads.map(([a, b, r]) => Math.hypot(x - a, z - b) - r - (l.motion || 0)))
       grid[j * (N + 1) + i] = l.station ? -90 : clamp((clear - 1) / 6) * h
     }
@@ -58,9 +65,62 @@ export function landscape(l) {
       c = grid[k + N + 1],
       d = grid[k + N + 2]
     const h = u + v < 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v)
-    return l.lava || l.dark ? Math.max(-0.035, h) : h
+    return l.lava ? Math.max(LAVA, h) : l.dark ? Math.max(-0.035, h) : h
   }
-  return { N, grid, height }
+  return { N, grid, height, splash, lavaY: l.lava ? LAVA : undefined }
+}
+// Bombs land in pools on both flanks of each volcano, facing the pad, plus one behind it.
+function landingPools(l) {
+  const rng = random(l.seed + 7),
+    pools = []
+  l.volcanoes.forEach(([a, b], vol) => {
+    const toward = Math.atan2(-a, -b)
+    for (const turn of [-0.85, 0.85, 2.6]) {
+      const reach = CONE.R + 1.5 + rng() * 2.5
+      let angle = toward + turn + (rng() - 0.5) * 0.2,
+        p
+      // Fan away from the pad until the warning rings no longer overlap.
+      for (let k = 0; k < 20; k++, angle += 0.1 * Math.sign(turn)) {
+        p = { vol, x: a + reach * Math.sin(angle), z: b + reach * Math.cos(angle) }
+        if (pools.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > 6.5)) break
+      }
+      pools.push(p)
+    }
+  })
+  return pools
+}
+const smooth = (t) => t * t * (3 - 2 * t)
+// Lava only flows in designed places: lobes around each volcano and a few rivers,
+// never near the pad or under a gas plume. Other hollows stay solid rock.
+function volcanic(l, splash, h, x, z, d) {
+  h = Math.max(h, LAVA + 0.3)
+  let flow = 0
+  for (const [a, b] of l.volcanoes || []) {
+    const r = Math.hypot(x - a, z - b)
+    if (r < CONE.R) {
+      const p = 1 - Math.max(0, r - CONE.crater) / (CONE.R - CONE.crater)
+      const crater = r < CONE.crater ? CONE.depth * (1 - (r / CONE.crater) ** 2) : 0
+      h = Math.max(h, CONE.H * p ** 1.7 * (0.9 + 0.2 * noise(x * 0.6, z * 0.6, 3)) - crater)
+    }
+    const apron = clamp(1 - Math.abs(r - CONE.R - 2.5) / 5)
+    flow = Math.max(flow, apron * clamp((noise(x * 0.11, z * 0.11, 5) - 0.34) / 0.06))
+  }
+  flow = Math.max(flow, clamp((0.034 - Math.abs(noise(x * 0.04, z * 0.04, 17) - 0.5)) / 0.01))
+  for (const p of splash) flow = Math.max(flow, clamp(3.8 - Math.hypot(x - p.x, z - p.z)))
+  flow *= clamp((d - BOMB_FREE + 1) / 3)
+  for (const [a, b] of l.vents || []) {
+    // Each plume rises from a flat vent so its ring reads as a clean circle.
+    const r = Math.hypot(x - a, z - b)
+    flow *= clamp((r - 4.2) / 1.5)
+    h += (0.7 - h) * (1 - smooth(clamp((r - 3.8) / 2.5)))
+  }
+  return h + (LAVA - 1.2 - h) * flow
+}
+// Smooth lift that never exceeds gravity, so releasing thrust always lets you sink.
+export function plumeLift(v, s, l) {
+  const d = distance(s, v) / PLUME.R
+  if (d >= 1) return 0
+  return v.force * (1 - d * d) ** 2 * clamp((PLUME.top - s.y) / PLUME.fade) * l.g * PLUME.lift
 }
 export function flight(level, practice = false) {
   const pads = level.pads.map(([x, z, r, m], i) => ({
@@ -131,23 +191,28 @@ export function tick(w, u) {
 }
 function setupHazards(w) {
   const l = w.level
-  w.gems = l.rescue
-    ? [
-        [0, -9, 6],
-        [9, 0, 6],
-      ]
-    : [
-        [l.tutorial ? 11 : -6, -4, 12],
-        [6, 5, 16],
-      ]
+  w.gems =
+    l.gems ||
+    (l.rescue
+      ? [
+          [0, -9, 6],
+          [9, 0, 6],
+        ]
+      : [
+          [l.tutorial ? 11 : -6, -4, 12],
+          [6, 5, 16],
+        ])
   w.gems = w.gems.map(([x, z, y]) => ({ x, z, y, taken: false }))
   if (l.ice || l.lava)
-    w.vents = [
-      [-6, -4],
-      [5, 5],
-      [-5, 7],
-      [10, -6],
-    ].map(([x, z]) => ({ x, z }))
+    w.vents = (
+      l.vents || [
+        [-6, -4],
+        [5, 5],
+        [-5, 7],
+        [10, -6],
+      ]
+    ).map(([x, z]) => ({ x, z }))
+  if (l.lava) return eruptions(w)
   if (l.station)
     w.walls = [
       [-5, 0, 1, 11],
@@ -162,6 +227,42 @@ function setupHazards(w) {
         r = 5 + rng() * 16
       w.obstacles.push({ a, d: r, r: 0.42 + rng() * 0.8, phase: rng() })
     }
+}
+// Each volcano throws a salvo of three bombs on its own cycle. Every arc is checked
+// against the bomb-free zone and the cone, and ends in a lava pool under its warning ring.
+function eruptions(w) {
+  const l = w.level,
+    g = 2 * l.g,
+    sy = CONE.H - CONE.depth + 0.4
+  for (const [i, p] of w.splash.entries()) {
+    const [a, b] = l.volcanoes[p.vol],
+      C = 8 + 0.8 * p.vol,
+      ty = w.height(p.x, p.z)
+    for (let apex = 6 + (i % 3) * 1.6; apex < 14; apex += 0.5) {
+      const uy = Math.sqrt(2 * g * apex),
+        T = (uy + Math.sqrt(uy * uy + 2 * g * (sy - ty))) / g
+      const o = { vol: p.vol, sx: a, sy, sz: b, tx: p.x, ty, tz: p.z, uy, g, T, C }
+      Object.assign(o, { ux: (p.x - a) / T, uz: (p.z - b) / T, r: 0.55 + 0.12 * (i % 3) })
+      // Volcanoes erupt in turn rather than together.
+      o.offset = C * ((0.2 + 0.35 * p.vol) % 1)
+      if (T < C - 1.6 && safeArc(w, o)) {
+        w.obstacles.push(o)
+        break
+      }
+    }
+  }
+}
+export function bombAt(o, k) {
+  return { x: o.sx + o.ux * k, y: o.sy + o.uy * k - 0.5 * o.g * k * k, z: o.sz + o.uz * k }
+}
+function safeArc(w, o) {
+  const p = w.pads[0]
+  for (let i = 0; i <= 60; i++) {
+    const b = bombAt(o, (i / 60) * o.T)
+    if (Math.hypot(b.x - p.x, b.z - p.z) < BOMB_FREE + o.r) return false
+    if (i > 3 && i < 57 && b.y < w.height(b.x, b.z) + o.r + 0.2) return false
+  }
+  return true
 }
 function updateWorld(w) {
   const { level: l, time: t, s, air } = w,
@@ -183,9 +284,25 @@ function updateWorld(w) {
   air.z = (l.wind || 0) * 0.32 * cos(t * 1.4)
   air.lift = 0
   w.vents.forEach((v, i) => {
-    v.force = l.ice ? clamp(3 * sin(t * 1.45 + i * 2) - 1.2) : 0.7 + 0.3 * cos(2 * t + i)
-    if (distance(s, v) < 3.4 && s.y < 20) air.lift += v.force * (l.ice ? 5 : 2.4)
+    if (l.lava) {
+      v.force = 0.88 + 0.12 * cos(1.3 * t + 2 * i)
+      air.lift += plumeLift(v, s, l)
+      return
+    }
+    v.force = clamp(3 * sin(t * 1.45 + i * 2) - 1.2)
+    if (distance(s, v) < 3.4 && s.y < 20) air.lift += v.force * 5
   })
+  if (l.lava) {
+    for (const o of w.obstacles) {
+      o.k = (t + o.offset) % o.C
+      o.live = o.k < o.T
+      Object.assign(o, o.live ? bombAt(o, o.k) : { x: o.tx, y: -60, z: o.tz })
+      o.vx = o.live ? o.ux : 0
+      o.vz = o.live ? o.uz : 0
+      o.vy = o.live ? o.uy - o.g * o.k : 0
+    }
+    return
+  }
   for (const o of w.obstacles) {
     const f = (o.phase + t * 0.17) % 1,
       a = o.a + (l.rock ? t * 0.11 : 0)

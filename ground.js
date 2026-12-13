@@ -1,6 +1,7 @@
 import * as T from 'three'
-import { noise, random } from './terrain.js'
+import { noise, random, LAVA } from './terrain.js'
 import { mesh, texture, box, cyl, rod, V, lightMat, batch, glow } from './lander.js'
+import { ioColor, volcanoes } from './lava.js'
 export function ground(parent, w, menu) {
   const scene = new T.Group()
   parent.add(scene)
@@ -15,7 +16,7 @@ export function ground(parent, w, menu) {
       const x = (i % (N + 1)) - N / 2,
         z = Math.floor(i / (N + 1)) - N / 2
       const tone = 0.48 + 0.46 * noise(x / 5, z / 5) + 0.24 * rng()
-      col.push(...base.clone().multiplyScalar(tone).toArray())
+      col.push(...(l.lava ? ioColor(l, x, z, h, tone) : base.clone().multiplyScalar(tone)).toArray())
     })
     g.setAttribute('color', new T.Float32BufferAttribute(col, 3))
     const map = texture(512, 512, (c, n) => {
@@ -72,6 +73,7 @@ export function ground(parent, w, menu) {
       let scale = 0.025 + rng() ** 6 * 0.63
       if (menu && Math.abs(x - 3) < 3) scale *= 0.33
       if (!menu && l.pads.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + 1 + (l.motion || 0))) scale = 0
+      if (l.lava && height(x, z) <= LAVA + 0.001) scale = 0
       dummy.position.set(x, height(x, z) - 0.09 * scale, z)
       dummy.rotation.set(rng() * 0.3, rng() * 6, 0.24)
       dummy.scale.set(scale * (0.6 + rng()), scale * (0.4 + rng() * 0.55), scale * 0.86)
@@ -82,17 +84,9 @@ export function ground(parent, w, menu) {
     rocks.receiveShadow = rocks.castShadow = true
     scene.add(rocks)
   }
-  if (l.lava || l.dark) {
-    const material = l.dark
-      ? new T.MeshStandardMaterial({ color: 0x101724, roughness: 0.14 })
-      : lightMat(0xff4d00)
+  if (l.dark) {
+    const material = new T.MeshStandardMaterial({ color: 0x101724, roughness: 0.14 })
     mesh(scene, new T.PlaneGeometry(160, 160), material, 0, -0.035, 0).rotation.x = -Math.PI / 2
-    if (l.lava)
-      for (let i = 0; i < 70; i++) {
-        const x = rng() * 50 - 25,
-          z = rng() * 50 - 25
-        if (height(x, z) <= -0.034) glow(scene, 0xff4511, x, 0.4, z, 7)
-      }
   }
   return scene
 }
@@ -204,7 +198,9 @@ export function scenery(scene, w) {
     })
   }
   const rng = random(l.seed)
-  for (const v of w.vents) {
+  // Io draws its own plumes, bombs and lava in lava.js.
+  if (l.lava) updates.push(volcanoes(scene, w))
+  for (const v of l.lava ? [] : w.vents) {
     const o = cyl(
       scene,
       new T.MeshBasicMaterial({ color: l.ice ? 0x8cffff : 0xff5b15, transparent: true, opacity: 0.48 }),
@@ -239,7 +235,7 @@ export function scenery(scene, w) {
       last = t
     })
   }
-  for (const o of w.obstacles) {
+  for (const o of l.lava ? [] : w.obstacles) {
     const a = mesh(scene, new T.DodecahedronGeometry(o.r), l.rock ? steel : orange)
     if (!l.rock) glow(a, 0xff4800, 0, 0, 0, 5)
     updates.push((t) => {

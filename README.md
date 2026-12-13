@@ -87,7 +87,9 @@ Append a configuration to the array in `levels.js`. Copy an existing mission wit
 
 World units are meters and seconds. Y points up. Spawn fields are X, initial foot height above the reference plane, Z and vertical velocity. Each pad contains X, Z, radius and multiplier. Colors control ground, sky, fog, directional light and ambient light. Keep engine acceleration above gravity. Existing options include drag, wind, craters, motion radius and rate, canyon, ice, rock, lava, dark, rescue, station and storm. Moving pads currently orbit the origin. Rescue uses four pads.
 
-`main.js` handles input, states and the fixed-step accumulator. Physics runs at 120 Hz in `physics.js` and `terrain.js`. Rendering uses `view.js`, `sky.js`, `ground.js`, `lander.js` and `fx.js`. Add a new mechanic to the simulation and its visible counterpart to the scene. Check all four feet, the fuel budget and hazards on a full run.
+A lava mission also takes `volcanoes` as `[x, z]` cones, `vents` as `[x, z]` gas plumes and `gems` as `[x, z, height]` crystals. Each volcano throws three bombs per eruption into lava pools beside it. Bombs and lava stay at least 16 m from the pad. Plume lift fades with distance and height and never exceeds gravity. The drawn column matches the lift radius.
+
+`main.js` handles input, states and the fixed-step accumulator. Physics runs at 120 Hz in `physics.js` and `terrain.js`. Rendering uses `view.js`, `sky.js`, `ground.js`, `lava.js`, `lander.js` and `fx.js`. Add a new mechanic to the simulation and its visible counterpart to the scene. Check all four feet, the fuel budget and hazards on a full run.
 
 ## Connect a leaderboard service
 
@@ -108,7 +110,7 @@ node tests/rules.mjs
 node tests/flights.mjs
 ```
 
-The first checks touchdown boundaries, relative velocity, damage, scoring, medals, extra lives, sanitization and the top-ten cutoff. The second flies each mission through the fixed-step simulation using bounded stick and throttle inputs at 10 Hz. It checks that all missions can finish and prints time, fuel, position, descent, tilt, relative drift and distance from center. Pass a JSON output path as the first argument to save the controller inputs.
+The first checks touchdown boundaries, relative velocity, damage, scoring, medals, extra lives, sanitization and the top-ten cutoff. It also checks that Io's lava, bombs and plume lift stay clear of the pad and the spawn column. The second flies each mission through the fixed-step simulation using bounded stick and throttle inputs at 10 Hz. It checks that all missions can finish and prints time, fuel, position, descent, tilt, relative drift and distance from center. Pass a JSON output path as the first argument to save the controller inputs.
 
 ## Acceptance run
 

@@ -170,7 +170,13 @@ export function contact(s, world) {
     const dx = h(x - 0.5, z) - h(x + 0.5, z),
       dz = h(x, z - 0.5) - h(x, z + 0.5),
       length = hypot(dx, 1, dz)
-    return impact(floor, {}, { x: dx / length, y: 1 / length, z: dz / length }, 'Missed the landing pad')
+    const molten = world.lavaY !== undefined && h(x, z) <= world.lavaY + 0.001
+    return impact(
+      floor,
+      {},
+      { x: dx / length, y: 1 / length, z: dz / length },
+      molten ? 'Touched the lava' : 'Missed the landing pad',
+    )
   }
   for (const o of world.obstacles) {
     const d = Math.max(0.0001, hypot(s.x - o.x, s.y - o.y, s.z - o.z))
@@ -180,7 +186,7 @@ export function contact(s, world) {
       { x: o.x + n.x * o.r, y: o.y + n.y * o.r, z: o.z + n.z * o.r },
       o,
       n,
-      'Collision with debris',
+      world.level.lava ? 'Hit by a lava bomb' : 'Collision with debris',
     )
   }
   for (const wall of world.walls) {

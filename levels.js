@@ -93,15 +93,32 @@ export const levels = [
     body: 'Io',
     g: 1.8,
     power: 6.2,
-    spawn: [-4, 27, 4, -1],
-    pads: [[0, 0, 5.6, 3]],
-    fuel: 69,
-    rough: 1.5,
+    spawn: [-4, 26, 4, -1],
+    pads: [[0, 0, 6.2, 3]],
+    fuel: 78,
+    rough: 1.15,
     lava: true,
-    brief: 'Dodge volcanic rocks and ride the thermals above the lava.',
+    // Lava bombs erupt from each cone and never land within 16 m of the pad.
+    volcanoes: [
+      [-18, -26],
+      [19, -25],
+      [30, 9],
+    ],
+    // Gas plumes lift the lander. The first crystal is safe, the second sits by a volcano.
+    vents: [
+      [-8, -6],
+      [12, -15],
+    ],
+    gems: [
+      [-8, -6, 11],
+      [12, -15, 14],
+    ],
+    planet: 'jupiter',
+    brief:
+      'Lava bombs from the three volcanoes land inside their warning rings, never near the pad. Blue gas plumes slow your fall. Ride them to the crystals.',
     par: 26,
     medals: [3600, 5500, 6600],
-    colors: [0xc49426, 0x220407, 0x923112, 0xff9944, 0xf7472b],
+    colors: [0x7d6a45, 0x07040a, 0x3a1d18, 0xffe7c7, 0xc98a6c],
   },
   {
     name: 'Titan After Dark',

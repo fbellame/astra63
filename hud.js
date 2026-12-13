@@ -1,5 +1,5 @@
 import { ui, square, fmt } from './ui.js'
-import { target } from './terrain.js'
+import { target, PLUME } from './terrain.js'
 import { padAssessment, clamp } from './physics.js'
 import { mode, padProjection } from './view.js'
 const id = (k) => document.getElementById(k)
@@ -60,6 +60,31 @@ function drawRadar(w) {
     c.fillText('×' + p.m, x, z - 5)
   }
   for (const g of w.gems) if (!g.taken) circle((g.x - s.x) * scale, (g.z - s.z) * scale, 4, '#53ffbd', true)
+  if (w.level.lava) {
+    // Plumes, volcanoes, bombs in flight and where they will land, clipped to the scope.
+    const at = (x, z) => [(x - s.x) * scale, (z - s.z) * scale]
+    c.save()
+    c.beginPath()
+    c.arc(0, 0, 67, 0, 2 * Math.PI)
+    c.clip()
+    c.setLineDash([3, 3])
+    for (const v of w.vents) circle(...at(v.x, v.z), PLUME.R * scale, '#9fd2ff', true)
+    c.setLineDash([])
+    c.fillStyle = '#ff6a2b'
+    for (const [x, z] of w.level.volcanoes.map(([a, b]) => at(a, b))) {
+      c.beginPath()
+      c.moveTo(x, z - 6)
+      c.lineTo(x + 6, z + 5)
+      c.lineTo(x - 6, z + 5)
+      c.fill()
+    }
+    for (const o of w.obstacles) {
+      if (!o.live) continue
+      circle(...at(o.tx, o.tz), Math.max(3, 2.4 * scale), '#ff4f3a')
+      circle(...at(o.x, o.z), 3, '#ffb347', true)
+    }
+    c.restore()
+  }
   const p = w.approach.p
   c.strokeStyle = colors[w.approach.horizontal]
   c.lineWidth = 2
@@ -79,7 +104,8 @@ function drawRadar(w) {
 export function braking(w) {
   const { s, alt, level: l } = w
   const stop =
-    Math.max(0, -s.vy) ** 2 / (2 * Math.max(0.1, l.power * Math.cos((s.tilt * Math.PI) / 180) - l.g))
+    Math.max(0, -s.vy) ** 2 /
+    (2 * Math.max(0.1, l.power * Math.cos((s.tilt * Math.PI) / 180) - l.g + w.air.lift))
   // Hold the cue through a braking burn so small throttle changes cannot flicker it.
   if (s.vy >= (w.practice ? -2.4 : -1.05)) w.brake = false
   else if (s.vy < (w.practice ? -3.25 : -1.56) && alt < stop + Math.abs(s.vy) * 0.68 + 0.54) w.brake = true
@@ -173,20 +199,22 @@ export function update(w, msg, assisted) {
     id('camera').textContent = ['Third person', 'Landing cam', 'Drag to orbit'][mode]
   }
   const warn = braking(w) && fuel > 0
+  const bomb = l.lava && w.obstacles.some((o) => o.live && Math.hypot(o.x - s.x, o.y - s.y, o.z - s.z) < 9)
   let advice = ''
   if (fuel === 0) advice = 'Fuel empty'
   else if (warn) advice = 'Hold thrust'
+  else if (bomb) advice = 'Lava bomb · Move away'
   else if (cue.tilt) advice = 'Level out'
   else if (cue.horizontal) advice = 'Brake drift'
   else if (msg) advice = msg
   else if (l.g === 0 && s.vy >= 0) advice = 'Invert to descend'
   else if (cue.vertical && s.vy > 0) advice = 'Release thrust'
   else if (cue.vertical) advice = 'Prepare to burn'
-  else if (!cue.aligned) advice = 'Align with pad'
+  else if (!cue.aligned) advice = w.air.lift > 0.3 ? 'Gas plume · Lift' : 'Align with pad'
   else if (fuel < 0.2) advice = 'Low fuel'
   else if (l.tutorial && s.vy > -0.25) advice = 'Release thrust'
   else if (l.tutorial && alt > 7) advice = 'Coast'
   id('advice').textContent = advice
-  id('advice').classList.toggle('burn', !!warn)
+  id('advice').classList.toggle('burn', !!warn || bomb)
   drawRadar(w)
 }
