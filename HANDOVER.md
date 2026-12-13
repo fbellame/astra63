@@ -1,0 +1,56 @@
+# Astro Lander handover · 2026-12-13
+
+## Start here
+
+The game is playable. The latest request was to put landing feedback where the pilot is looking. That change is implemented and tested. Farid has not yet given feedback on the new HUD. No further feature request is pending.
+
+Keep the game, documentation and replies in English, even when Farid writes in French. Read [README.md](README.md) for controls, scoring and extension points. [The original French brief](prompt-lunar-lander-3d.md) describes the baseline. The later playtest decisions below supersede its stricter landing rules.
+
+The working tree is the source of truth. This directory had no Git repository at handover. The packaged build is [output/Astro-Lander.zip](output/Astro-Lander.zip).
+
+## Run locally
+
+```sh
+cd /Users/farid/projects/astra63
+curl -sI http://127.0.0.1:8063/
+# If the server is down, run this in a separate terminal
+python3 -m http.server 8063 --bind 127.0.0.1
+```
+
+[Open the game](http://127.0.0.1:8063/). The server returned HTTP 200 at handover. Recheck it in a new session. Keep this exact origin to retain localStorage progress, settings and scores. Use an isolated browser profile for testing. The app uses native ES modules, procedural art and Web Audio. Only Three.js and its geometry helper load from the CDN. No build or install is required.
+
+## Decisions to preserve
+
+- Practice felt too unforgiving. Standard clean limits are below 4 m/s vertical, 2.5 m/s lateral and 18° tilt. Gear absorbs up to 7.5 m/s, 5 m/s and 32° with a 300-point penalty. Campaign retains stricter limits. Europa has separate lateral limits. All four feet must fit.
+- A failed attempt can leave the hull intact. Impact severity depends on relative velocity, surface normal and tilt. Damage bends a leg and causes skidding and sparks. Destructive impacts add directed debris, fire, smoke, light, shake and audio.
+- Crystals are larger with halos. Collection radii are 4.25 m in Practice and 3.5 m in Campaign.
+- Chase starts farther back. Keep visible camera and zoom buttons, wheel zoom, 1/2/3 shortcuts and draggable Orbit. C still cycles views.
+- Farid focuses on the pad during approach. Keep both speed gauges close to it and the center clear. Descent or climb is on the left. Drift relative to the pad is on the right, with a camera-relative direction arrow. The pad rings, lamps, radar and status badge change together. Green means SAFE, orange DAMAGE, red CRASH or flashing EXPLOSION. Blue means OFF PAD when speed and tilt are safe but foot placement is not. The readings describe instantaneous conditions, not a predicted trajectory.
+
+Visual references from Chrome — [safe](output/approach/safe.png), [damage](output/approach/damage.png), [explosion](output/approach/explosion.png).
+
+## Code map
+
+- `main.js` owns game states, input, 120 Hz accumulator, campaign progression and impact settling. `terrain.js` updates the world and chooses the active target. `levels.js` holds all ten mission configurations.
+- `physics.js` shares `landingLimits`, `axisBand`, `padAssessment` and `impactLoad` between feedback and contact. Keep one source of truth for thresholds. `hud.js` updates `w.approach` before rendering. `ground.js` consumes it for pad lights. After rendering, `positionApproach` uses `view.js` camera projection. Preserve this ordering.
+- `style.css` and `ui.js` own layout and menus. `lander.js`, `sky.js`, `fx.js`, `impact.js` and `audio.js` own the model, environment and effects. `score.js` and `leaderboard.js` handle scoring and the local top ten.
+
+## Verification and remaining gaps
+
+```sh
+node tests/rules.mjs
+node tests/flights.mjs
+```
+
+Both passed again at handover. The rules suite checks 432 combinations of speed and tilt against actual contact outcomes. The flight suite uses simulated inputs for all 13 touchdowns across ten missions, including four consecutive rescue landings. Pass a JSON path to the flight script to export the input sequence.
+
+The latest Chrome campaign replay reached victory with 63,764 points. Browser checks covered the three cameras, moving targets, a phone-sized viewport and simulated touch. The browser harnesses were temporary. Only the Node tests are in the project.
+
+The initial Medium tutorial benchmark reached about 60 FPS in Chrome, 118 in Firefox and 30 in Safari. Safari missed the target. Those figures predate the new HUD. A physical controller and a real phone remain unverified. If optimizing, measure the current build first.
+
+After source changes, rerun both suites and check live approaches in the browser. Verify the gauges stay clear of the ship, radar and touch controls, especially at high zoom or in Orbit. Refresh the package when delivering a changed build.
+
+```sh
+zip -q output/Astro-Lander.zip index.html style.css *.js README.md tests/*.mjs
+unzip -t output/Astro-Lander.zip
+```
