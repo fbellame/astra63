@@ -210,11 +210,12 @@ export function update(w, msg, assisted) {
   else if (l.g === 0 && s.vy >= 0) advice = 'Invert to descend'
   else if (cue.vertical && s.vy > 0) advice = 'Release thrust'
   else if (cue.vertical) advice = 'Prepare to burn'
-  else if (!cue.aligned) advice = w.air.lift > 0.3 ? 'Gas plume · Lift' : 'Align with pad'
+  else if (!cue.aligned) advice = l.lava && w.air.lift > 0.3 ? 'Gas plume · Lift' : 'Align with pad'
   else if (fuel < 0.2) advice = 'Low fuel'
   else if (l.tutorial && s.vy > -0.25) advice = 'Release thrust'
   else if (l.tutorial && alt > 7) advice = 'Coast'
   id('advice').textContent = advice
-  id('advice').classList.toggle('burn', !!warn || bomb)
+  // toggle() flips the class when its force is undefined, so always pass a boolean.
+  id('advice').classList.toggle('burn', !!(warn || bomb))
   drawRadar(w)
 }
