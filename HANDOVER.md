@@ -2,11 +2,11 @@
 
 ## Start here
 
-The game is playable. The latest request was to rework mission 6, Volcanoes of Io. Farid found it unclear and far too hard. The lava was hard to read in 3D and landing felt impossible. The rework is implemented and tested on the `improve-volcanoes-of-io` branch. Farid has not yet played it. No further feature request is pending.
+The game is playable. The latest request was to rework mission 6, Volcanoes of Io. Farid found it unclear and far too hard. The lava was hard to read in 3D and landing felt impossible. The rework is merged into `main`. Farid played it, reported a flickering approach guide, and confirmed the fix. No further feature request is pending.
 
 Keep the game, documentation and replies in English, even when Farid writes in French. Read [README.md](README.md) for controls, scoring and extension points. [The original French brief](prompt-lunar-lander-3d.md) describes the baseline. The later playtest decisions below supersede its stricter landing rules.
 
-The directory is now a Git repository. `main` holds the untouched baseline from the previous handover. The Io rework lives on `improve-volcanoes-of-io`. Run `git checkout main` to go back. The packaged build is [output/Astro-Lander.zip](output/Astro-Lander.zip).
+The directory is a Git repository without a remote. `main` includes the Io rework and the guide fix. The tag `baseline` marks the untouched build from the previous handover. Run `git checkout baseline` to inspect it, or `git reset --hard baseline` on a branch to go back. The packaged build is [output/Astro-Lander.zip](output/Astro-Lander.zip).
 
 ## Run locally
 
@@ -51,7 +51,7 @@ node tests/flights.mjs
 
 Both passed again at handover. The rules suite checks 432 combinations of speed and tilt against actual contact outcomes. It also checks Io's bomb-free zone, lava placement, plume lift and the lava crash message. The flight suite uses simulated inputs for all 13 touchdowns across ten missions, including four consecutive rescue landings. Pass a JSON path to the flight script to export the input sequence.
 
-The latest Chrome campaign replay reached victory with 63,764 points. That replay predates the Io rework. Since then, a headless Chromium pilot that reads only the HUD has landed Io in Practice for 7,065 points and gold. With the risky crystal it scored 6,801 and gold. A flight into a fall zone showed the warning and ended with "Hit by a lava bomb". In 504 simulated approach variants, Io went from 56% to 100% clean landings in both modes. The other missions' flight results are unchanged. The first Io commit broke the guide on the nine other missions. It passed `undefined` to `classList.toggle('burn', …)`, which flips the class every frame, so the guide changed width and jumped about 60 times a second. In a WebKit check of every mission, the burn class and guide width now change only when the advice does, as on `main`. Keep that argument boolean. Browser checks covered the three cameras, moving targets, a phone-sized viewport and simulated touch. The browser harnesses were temporary. Only the Node tests are in the project.
+The latest Chrome campaign replay reached victory with 63,764 points. That replay predates the Io rework. Since then, a headless Chromium pilot that reads only the HUD has landed Io in Practice for 7,065 points and gold. With the risky crystal it scored 6,801 and gold. A flight into a fall zone showed the warning and ended with "Hit by a lava bomb". In 504 simulated approach variants, Io went from 56% to 100% clean landings in both modes. The other missions' flight results are unchanged. The first Io commit broke the guide on the nine other missions. It passed `undefined` to `classList.toggle('burn', …)`, which flips the class every frame, so the guide changed width and jumped about 60 times a second. In a WebKit check of every mission, the burn class and guide width now change only when the advice does, as in the baseline. Keep that argument boolean. Browser checks covered the three cameras, moving targets, a phone-sized viewport and simulated touch. The browser harnesses were temporary. Only the Node tests are in the project.
 
 The initial Medium tutorial benchmark reached about 60 FPS in Chrome, 118 in Firefox and 30 in Safari. Safari missed the target. Those figures predate the new HUD. A physical controller and a real phone remain unverified. If optimizing, measure the current build first.
 
