@@ -6,7 +6,7 @@ The game is playable. The latest request was to rework mission 6, Volcanoes of I
 
 Keep the game, documentation and replies in English, even when Farid writes in French. Read [README.md](README.md) for controls, scoring and extension points. [The original French brief](prompt-lunar-lander-3d.md) describes the baseline. The later playtest decisions below supersede its stricter landing rules.
 
-The directory is a Git repository without a remote. `main` includes the Io rework and the guide fix. The tag `baseline` marks the untouched build from the previous handover. Run `git checkout baseline` to inspect it, or `git reset --hard baseline` on a branch to go back. The packaged build is [output/Astro-Lander.zip](output/Astro-Lander.zip).
+The directory is a Git repository. Its remote `origin` is the public GitHub repository `fbellame/astra63`. Commits use the GitHub noreply address set in this repository's Git config, which keeps the personal email out of the public history. Keep that setting. `main` includes the Io rework and the guide fix. The tag `baseline` marks the untouched build from the previous handover. Run `git checkout baseline` to inspect it, or `git reset --hard baseline` on a branch to go back. The packaged build is [output/Astro-Lander.zip](output/Astro-Lander.zip).
 
 ## Run locally
 
